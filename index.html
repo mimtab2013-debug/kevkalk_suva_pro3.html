@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KevKalk SUVA Pro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body{font-family:Arial;padding:15px;background:#f2f2f2;}
+h1{color:#c40000;}
+input,select,button{width:100%;padding:8px;margin:4px 0;}
+canvas{background:white;border:1px solid #ccc;margin-top:15px;}
+table{width:100%;border-collapse:collapse;margin-top:15px;background:white;}
+th,td{border:1px solid #ccc;padding:6px;}
+th{background:#eee;}
+</style>
+</head>
+
+<body>
+
+<h1>KevKalk SUVA Pro</h1>
+
+<h3>Gebäudemasse</h3>
+<input type="number" id="laenge" placeholder="Länge (m)">
+<input type="number" id="breite" placeholder="Breite (m)">
+<input type="number" id="hoehe" placeholder="Höhe (m)">
+
+<h3>Verwendung</h3>
+<select id="zweck">
+<option value="maler">Malerarbeiten</option>
+<option value="dach">Dacharbeiten</option>
+</select>
+
+<h3>Spenglerlauf</h3>
+<select id="spengler">
+<option value="0">Kein Spenglerlauf</option>
+<option value="1">Eine Traufseite</option>
+<option value="2">Beide Traufseiten</option>
+</select>
+
+<h3>Gerüstseiten (Standard nur vorne)</h3>
+<label><input type="checkbox" id="vorn" checked> Vorderseite</label>
+<label><input type="checkbox" id="hinten"> Rückseite</label>
+<label><input type="checkbox" id="links"> Links</label>
+<label><input type="checkbox" id="rechts"> Rechts</label>
+
+<button onclick="berechnen()">Berechnen</button>
+<button onclick="exportPDF()">PDF Export</button>
+
+<canvas id="canvas" width="380" height="420"></canvas>
+
+<table id="material"></table>
+
+<script>
+
+let felderGlobal=[];
+let konsolenGlobal=0;
+
+function berechnen(){
+
+let laenge=parseFloat(document.getElementById("laenge").value)||0;
+let hoehe=parseFloat(document.getElementById("hoehe").value)||0;
+let zweck=document.getElementById("zweck").value;
+let spengler=parseInt(document.getElementById("spengler").value);
+
+let hauptfeld=2.57;
+let felder=[];
+let hauptAnzahl=Math.floor(laenge/hauptfeld);
+let rest=laenge-(hauptAnzahl*hauptfeld);
+
+for(let i=0;i<hauptAnzahl;i++) felder.push(2.57);
+
+if(rest>0.4){
+let moeglich=[2.07,1.57,1.09,0.73];
+for(let m of moeglich){
+if(Math.abs(m-rest)<0.4){
+felder.push(m);
+break;
+}
+}
+}
+
+felderGlobal=felder;
+
+// Konsolen
+let konsolen=0;
+if(zweck==="dach"){
+konsolen=felder.length;
+if(spengler==2) konsolen*=2;
+}
+konsolenGlobal=konsolen;
+
+// Höhenlagen
+let lagen=Math.ceil(hoehe/2);
+
+// Material
+let rahmen=felder.length*lagen;
+let belaeg=felder.length*lagen;
+let treppe=1;
+
+let materialHTML=`
+<tr><th>Material</th><th>Menge</th></tr>
+<tr><td>Stahlrahmen 2.00 (1202.200)</td><td>${rahmen}</td></tr>
+<tr><td>Beläge gemäss Feld</td><td>${belaeg}</td></tr>
+<tr><td>Treppenturmfeld 2.57 (1254.257)</td><td>${treppe}</td></tr>
+<tr><td>Konsole 0.70 (2214.070)</td><td>${konsolen}</td></tr>
+`;
+
+document.getElementById("material").innerHTML=materialHTML;
+
+zeichnen(laenge,hoehe,lagen);
+
+}
+
+function zeichnen(laenge,hoehe,lagen){
+
+let canvas=document.getElementById("canvas");
+let ctx=canvas.getContext("2d");
+ctx.clearRect(0,0,canvas.width,canvas.height);
+
+let scale=10;
+let startX=30;
+let startY=180;
+
+// Vorderansicht
+ctx.fillStyle="#888";
+ctx.fillRect(startX,startY-hoehe*scale/2,laenge*scale,hoehe*scale/2);
+
+ctx.fillStyle="#444";
+ctx.beginPath();
+ctx.moveTo(startX,startY-hoehe*scale/2);
+ctx.lineTo(startX+laenge*scale/2,startY-hoehe*scale/2-30);
+ctx.lineTo(startX+laenge*scale,startY-hoehe*scale/2);
+ctx.closePath();
+ctx.fill();
+
+// Höhenraster
+ctx.strokeStyle="#222";
+for(let i=1;i<lagen;i++){
+ctx.beginPath();
+ctx.moveTo(startX,startY-(i*2*scale/2));
+ctx.lineTo(startX+laenge*scale,startY-(i*2*scale/2));
+ctx.stroke();
+}
+
+// Felder
+let currentX=startX;
+
+felderGlobal.forEach((f,i)=>{
+
+let width=f*scale;
+
+if(f==2.57) ctx.fillStyle="gold";
+else ctx.fillStyle="green";
+
+ctx.fillRect(currentX,startY-hoehe*scale/2,width,hoehe*scale/2);
+ctx.strokeRect(currentX,startY-hoehe*scale/2,width,hoehe*scale/2);
+
+ctx.fillStyle="black";
+ctx.font="10px Arial";
+ctx.fillText(f.toFixed(2),currentX+width/2-10,startY+15);
+
+currentX+=width;
+
+});
+
+// Treppenturm mittig
+let mid=Math.floor(felderGlobal.length/2);
+let turmX=startX+felderGlobal.slice(0,mid).reduce((a,b)=>a+b,0)*scale;
+ctx.fillStyle="red";
+ctx.fillRect(turmX,startY-hoehe*scale/2,2.57*scale,hoehe*scale/2);
+
+// Seitenansicht
+ctx.fillStyle="#888";
+ctx.fillRect(30,330-hoehe*scale/2,80,hoehe*scale/2);
+ctx.strokeRect(30,330-hoehe*scale/2,80,hoehe*scale/2);
+
+// Spenglerlauf
+if(konsolenGlobal>0){
+ctx.strokeStyle="orange";
+ctx.beginPath();
+ctx.moveTo(110,330-hoehe*scale/2+30);
+ctx.lineTo(150,330-hoehe*scale/2+30);
+ctx.stroke();
+ctx.strokeRect(150,330-hoehe*scale/2+10,25,40);
+}
+
+// Draufsicht
+ctx.fillStyle="#888";
+ctx.fillRect(200,300,laenge*scale/2,40);
+ctx.strokeRect(200,300,laenge*scale/2,40);
+
+ctx.strokeStyle="red";
+ctx.strokeRect(190,290,laenge*scale/2+20,60);
+
+}
+
+function exportPDF(){
+
+const { jsPDF }=window.jspdf;
+let doc=new jsPDF();
+
+doc.setFontSize(16);
+doc.text("KevKalk SUVA Pro",20,20);
+
+let canvas=document.getElementById("canvas");
+let img=canvas.toDataURL("image/png");
+
+doc.addImage(img,"PNG",20,30,170,110);
+
+let rows=document.getElementById("material").rows;
+let y=150;
+
+doc.setFontSize(10);
+doc.text("Materialliste:",20,y);
+y+=8;
+
+for(let i=1;i<rows.length;i++){
+doc.text(rows[i].cells[0].innerText+" : "+rows[i].cells[1].innerText,20,y);
+y+=6;
+}
+
+doc.save("KevKalk_SUVA_Pro.pdf");
+
+}
+
+</script>
+
+</body>
+</html>
